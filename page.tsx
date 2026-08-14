@@ -1,223 +1,132 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { AlertCircle, Clock, CheckCircle2, ChevronRight, Activity } from "lucide-react";
-import { useStore, FlagSeverity } from "../lib/store";
-import { Card, CardContent } from "../components/ui/card";
-import { Badge } from "../components/ui/badge";
+import { useState } from "react";
+import { Download, Search, Filter } from "lucide-react";
+import { Card, CardContent } from "../../components/ui/card";
+import { Button } from "../../components/ui/button";
 
-const formatTime = (minutes: number) => {
-  const h = Math.floor(minutes / 60);
-  const m = Math.floor(minutes % 60);
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
-};
+interface AuditEvent {
+  id: string;
+  timestamp: Date;
+  user: string;
+  action: string;
+  resource: string;
+  details: string;
+}
 
-const severityMap: Record<FlagSeverity, number> = {
-  critical: 4,
-  high: 3,
-  medium: 2,
-  low: 1,
-};
+const mockAuditLogs: AuditEvent[] = [
+  { id: "log-102", timestamp: new Date(Date.now() - 1000 * 60 * 5), user: "System (Auto)", action: "CREATE_FLAG", resource: "or-4", details: "Computer vision detected missing sterile instrument tray." },
+  { id: "log-101", timestamp: new Date(Date.now() - 1000 * 60 * 15), user: "Jane Doe (Charge Nurse)", action: "RESOLVE_FLAG", resource: "flg-003", details: "Unauthorized personnel cleared from field. Confirmed resolved." },
+  { id: "log-100", timestamp: new Date(Date.now() - 1000 * 60 * 45), user: "System (Auto)", action: "DEVICE_REBOOT", resource: "dev-03", details: "Automatic remote reboot initiated after connection loss." },
+  { id: "log-099", timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2), user: "Admin User", action: "FIRMWARE_UPDATE", resource: "dev-01", details: "Updated firmware to v2.1.4 successfully." },
+  { id: "log-098", timestamp: new Date(Date.now() - 1000 * 60 * 60 * 4), user: "System (Auto)", action: "CREATE_FLAG", resource: "or-1", details: "Personnel tracking anomaly detected." },
+];
 
-export default function OverviewPage() {
-  const { rooms, flags, kpis, tick } = useStore();
-  const [now, setNow] = useState(Date.now());
+export default function ReportsPage() {
+  const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      tick();
-      setNow(Date.now());
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [tick]);
+  const filteredLogs = mockAuditLogs.filter(log => 
+    log.action.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    log.user.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    log.resource.toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
-  const openFlags = useMemo(() => {
-    return [...flags]
-      .filter((f) => f.status === "open")
-      .sort((a, b) => severityMap[b.severity] - severityMap[a.severity] || b.timestamp.getTime() - a.timestamp.getTime());
-  }, [flags]);
+  const downloadCSV = () => {
+    // Generate mock CSV
+    const headers = ["ID", "Timestamp", "User", "Action", "Resource", "Details"];
+    const rows = filteredLogs.map(log => [
+      log.id,
+      log.timestamp.toISOString(),
+      `"${log.user}"`,
+      log.action,
+      log.resource,
+      `"${log.details}"`
+    ]);
+    
+    const csvContent = [
+      headers.join(","),
+      ...rows.map(r => r.join(","))
+    ].join("\n");
 
-  const topDriver = openFlags[0];
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", "attend_audit_log_export.csv");
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   return (
     <div className="flex flex-col gap-6 p-8 max-w-7xl mx-auto w-full">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-[#EDF1F5] tracking-tight">OR Operations Overview</h1>
-          <p className="text-sm text-[#9AA6B2] mt-1">Real-time facility status and compliance tracking</p>
+          <h1 className="text-2xl font-semibold text-[#EDF1F5] tracking-tight">Reports & Audit Log</h1>
+          <p className="text-sm text-[#9AA6B2] mt-1">Compliance record-keeping and system audit trails</p>
         </div>
-        <div className="flex items-center gap-2 text-xs font-medium text-[#5FBE8D] bg-[#5FBE8D]/10 px-3 py-1.5 rounded-full border border-[#5FBE8D]/20">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#5FBE8D] opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#5FBE8D]"></span>
-          </span>
-          Live Data Active
-        </div>
+        <Button onClick={downloadCSV} className="flex items-center gap-2">
+          <Download className="h-4 w-4" /> Export CSV
+        </Button>
       </div>
 
-      {topDriver && (
-        <div className="bg-[#E0654F]/10 border border-[#E0654F]/30 rounded-lg p-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <AlertCircle className="h-5 w-5 text-[#E0654F]" />
-            <div>
-              <p className="text-sm font-semibold text-[#E0654F]">Needs attention first: {topDriver.title}</p>
-              <p className="text-xs text-[#9AA6B2]">
-                Room {rooms.find(r => r.id === topDriver.roomId)?.name} • Detected {formatTime(Math.floor((now - topDriver.timestamp.getTime()) / 60000))} ago
-              </p>
-            </div>
+      <Card>
+        <div className="p-4 border-b border-[#2A313B] flex items-center gap-4 bg-[#12161C] rounded-t-xl">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#6B7684]" />
+            <input
+              type="text"
+              placeholder="Search by action, user, or resource..."
+              className="w-full bg-[#0A0C0F] border border-[#2A313B] rounded-md pl-9 pr-4 py-2 text-sm text-[#EDF1F5] focus:outline-none focus:ring-1 focus:ring-[#5FA8E0] placeholder:text-[#6B7684]"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
           </div>
-          <Link href={`/flags/${topDriver.id}`} className="text-sm font-medium text-[#EDF1F5] hover:text-[#5FA8E0] transition-colors flex items-center">
-            Review Flag <ChevronRight className="h-4 w-4 ml-1" />
-          </Link>
+          <Button variant="outline" size="sm" className="hidden sm:flex">
+            <Filter className="h-4 w-4 mr-2" /> More Filters
+          </Button>
         </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-5 flex flex-col justify-center">
-            <p className="text-sm font-medium text-[#9AA6B2]">First-case On-time</p>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-3xl font-semibold text-[#EDF1F5] font-mono">{kpis.firstCaseOnTime.toFixed(1)}%</span>
-              <span className={`text-xs font-medium ${kpis.firstCaseOnTime < 80 ? 'text-[#E0654F]' : 'text-[#5FBE8D]'}`}>
-                {kpis.firstCaseOnTime < 80 ? '-1.5% under target (80%)' : '+2.1% over target (80%)'}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-5 flex flex-col justify-center">
-            <p className="text-sm font-medium text-[#9AA6B2]">Avg Turnover Time</p>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-3xl font-semibold text-[#EDF1F5] font-mono">{kpis.avgTurnoverTime.toFixed(1)}m</span>
-              <span className={`text-xs font-medium ${kpis.avgTurnoverTime > 25 ? 'text-[#E0654F]' : 'text-[#5FBE8D]'}`}>
-                {kpis.avgTurnoverTime > 25 ? '+4m over target (21m)' : '-2m under target (26m)'}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-5 flex flex-col justify-center">
-            <p className="text-sm font-medium text-[#9AA6B2]">Disinfection Compliance</p>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-3xl font-semibold text-[#EDF1F5] font-mono">{kpis.disinfectionCompliance.toFixed(1)}%</span>
-              <span className="text-xs font-medium text-[#5FBE8D]">
-                Meets target (90%)
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-5 flex flex-col justify-center">
-            <p className="text-sm font-medium text-[#9AA6B2]">Open Safety Flags</p>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-3xl font-semibold text-[#EDF1F5] font-mono">{kpis.openFlags}</span>
-              <span className={`text-xs font-medium ${kpis.openFlags > 0 ? 'text-[#E0A94F]' : 'text-[#5FBE8D]'}`}>
-                {kpis.openFlags > 0 ? 'Requires review' : 'All clear'}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="col-span-1 lg:col-span-2 space-y-4">
-          <h2 className="text-lg font-medium text-[#EDF1F5]">Operating Rooms</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {rooms.map((room) => {
-              const statusColors = {
-                "In Procedure": "text-[#5FA8E0] bg-[#5FA8E0]/10 border-[#5FA8E0]/20",
-                "Turnover": "text-[#E0A94F] bg-[#E0A94F]/10 border-[#E0A94F]/20",
-                "Ready": "text-[#5FBE8D] bg-[#5FBE8D]/10 border-[#5FBE8D]/20",
-                "Flag Open": "text-[#E0654F] bg-[#E0654F]/10 border-[#E0654F]/20",
-              };
-              
-              return (
-                <Card key={room.id} className="overflow-hidden">
-                  <div className={`px-4 py-3 border-b border-[#2A313B] flex items-center justify-between ${room.status === 'Flag Open' ? 'bg-[#E0654F]/5' : ''}`}>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-medium text-[#EDF1F5]">{room.name}</h3>
-                      <div className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${statusColors[room.status]}`}>
-                        {room.status}
-                      </div>
-                    </div>
-                    <span className="text-xs font-mono text-[#9AA6B2] flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      {formatTime(room.timeInStatus)}
+        
+        <CardContent className="p-0 overflow-x-auto">
+          <table className="w-full text-left text-sm whitespace-nowrap">
+            <thead className="bg-[#181D25]/50 border-b border-[#2A313B] text-[#9AA6B2]">
+              <tr>
+                <th className="px-6 py-4 font-medium">Timestamp</th>
+                <th className="px-6 py-4 font-medium">Action</th>
+                <th className="px-6 py-4 font-medium">User / System</th>
+                <th className="px-6 py-4 font-medium">Resource</th>
+                <th className="px-6 py-4 font-medium w-full">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#2A313B]">
+              {filteredLogs.map(log => (
+                <tr key={log.id} className="hover:bg-[#181D25]/30 transition-colors">
+                  <td className="px-6 py-4 text-[#9AA6B2] font-mono text-xs">
+                    {log.timestamp.toLocaleString()}
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className="px-2 py-1 bg-[#181D25] text-[#EDF1F5] border border-[#2A313B] rounded text-xs font-mono">
+                      {log.action}
                     </span>
-                  </div>
-                  <CardContent className="p-4 bg-[#12161C]/50">
-                    {room.currentCase ? (
-                      <div className="space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <span className="text-[#6B7684]">Procedure</span>
-                          <span className="text-[#EDF1F5] font-medium">{room.currentCase}</span>
-                        </div>
-                        <div className="flex justify-between text-sm">
-                          <span className="text-[#6B7684]">Surgeon</span>
-                          <span className="text-[#EDF1F5]">{room.surgeon}</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="h-12 flex items-center justify-center text-sm text-[#6B7684] italic">
-                        No active procedure
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-medium text-[#EDF1F5]">Live Flag Feed</h2>
-            <Activity className="h-4 w-4 text-[#9AA6B2]" />
-          </div>
-          <div className="flex flex-col gap-3">
-            {openFlags.length === 0 ? (
-              <Card className="border-dashed border-[#2A313B] bg-transparent">
-                <CardContent className="p-8 text-center flex flex-col items-center justify-center">
-                  <CheckCircle2 className="h-8 w-8 text-[#5FBE8D] mb-3 opacity-80" />
-                  <p className="text-[#EDF1F5] font-medium">All clear</p>
-                  <p className="text-sm text-[#6B7684] mt-1">No open safety or compliance flags.</p>
-                </CardContent>
-              </Card>
-            ) : (
-              openFlags.map((flag) => (
-                <Link key={flag.id} href={`/flags/${flag.id}`}>
-                  <Card className="hover:border-[#5FA8E0]/50 transition-colors cursor-pointer group relative overflow-hidden">
-                    {flag.severity === 'critical' && (
-                      <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#E0654F]"></div>
-                    )}
-                    <CardContent className="p-4 pl-5 flex flex-col gap-2">
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-center gap-2">
-                          <Badge variant={flag.severity}>{flag.severity}</Badge>
-                          <span className="text-xs font-mono text-[#6B7684]">
-                            {Math.floor((now - flag.timestamp.getTime()) / 60000)}m ago
-                          </span>
-                        </div>
-                        <ChevronRight className="h-4 w-4 text-[#2A313B] group-hover:text-[#5FA8E0] transition-colors" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-medium text-[#EDF1F5] leading-snug group-hover:text-[#5FA8E0] transition-colors">
-                          {flag.title}
-                        </h4>
-                        <p className="text-xs text-[#9AA6B2] mt-1">
-                          {rooms.find(r => r.id === flag.roomId)?.name} • {flag.detectionType}
-                        </p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </Link>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
+                  </td>
+                  <td className="px-6 py-4 text-[#EDF1F5]">{log.user}</td>
+                  <td className="px-6 py-4 text-[#9AA6B2] font-mono text-xs">{log.resource}</td>
+                  <td className="px-6 py-4 text-[#9AA6B2] max-w-[300px] truncate" title={log.details}>
+                    {log.details}
+                  </td>
+                </tr>
+              ))}
+              {filteredLogs.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-6 py-12 text-center text-[#9AA6B2]">
+                    No audit logs match your search.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
     </div>
   );
 }
