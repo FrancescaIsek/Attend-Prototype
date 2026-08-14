@@ -126,7 +126,7 @@ export const useStore = create<AppState>((set) => ({
     disinfectionCompliance: 94.1,
     openFlags: 2,
   },
-  
+
   tick: () => set((state) => {
     const drift = (val: number, maxDrift: number, min: number, max: number) => {
       const newVal = val + (Math.random() * maxDrift * 2 - maxDrift);
@@ -159,7 +159,7 @@ export const useStore = create<AppState>((set) => ({
       },
       rooms: state.rooms.map(r => {
         const flag = state.flags.find(f => f.id === id);
-        if (flag && r.id === flag.roomId && status !== "open") {
+        if (flag && r.id === flag.roomId) {
           return r.status === "Flag Open" ? { ...r, status: "Ready" } : r;
         }
         return r;
